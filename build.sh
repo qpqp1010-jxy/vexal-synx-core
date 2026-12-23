@@ -1,0 +1,1 @@
+cargo build --release --offline 2>&1

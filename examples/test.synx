@@ -1,0 +1,21 @@
+# test.synx
+# 基础测试文件
+
+import dll "math_cuda.dll"
+import exe "data_cleaner.exe"
+
+declare_permission("external_bin", "external_exec")
+
+func math_func() {
+    matmul()
+    transpose()
+}
+
+func execute() {
+    data_cleaner.execute()
+}
+
+main() {
+    math_func()
+    execute()
+}

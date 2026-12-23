@@ -1,0 +1,11 @@
+// 模拟的 data_cleaner.exe 内容 - 简单的 EXE 头信息
+// 这是一个测试用的模拟文件，不是真实的 EXE
+
+.data
+msg db "data_cleaner.exe simulated", 0
+
+.code
+main proc
+    ret
+main endp
+end

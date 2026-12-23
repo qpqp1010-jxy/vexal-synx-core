@@ -1,0 +1,2 @@
+declare_permission("external_bin", "external_exec");
+declare_permission("external_dll", "external_read");

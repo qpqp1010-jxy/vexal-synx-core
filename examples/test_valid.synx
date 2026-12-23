@@ -1,0 +1,3 @@
+declare_permission("external_dll", "external_exec");
+export matmul;
+export transpose;

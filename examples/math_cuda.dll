@@ -1,0 +1,11 @@
+// 模拟的 math_cuda.dll 内容 - 简单的 DLL 头信息
+// 这是一个测试用的模拟文件，不是真实的 DLL
+
+.data
+msg db "math_cuda.dll simulated", 0
+
+.code
+libfunc proc
+    ret
+libfunc endp
+end

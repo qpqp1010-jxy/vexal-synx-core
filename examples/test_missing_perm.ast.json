@@ -1,0 +1,1 @@
+declare_permission("external_bin", "external_exec");
