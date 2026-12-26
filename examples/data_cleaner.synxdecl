@@ -1,11 +1,14 @@
 {
-    "schema_version": "0.2",
-    "name": "data_cleaner.exe",
-    "kind": "exe",
-    "arch": "x64",
-    "sha256": "d279757c29d36e83947ef844fc36905d289a812db2a37ffe4d580fdc98fb8740",
-    "permissions": ["external_exec"],
-    "display_name": "数据清理工具",
-    "reason": "本地数据清洗",
-    "guarantee": "仅操作本地文件"
+  "schema_version": "0.3",
+  "name": "data_cleaner.exe",
+  "kind": "exe",
+  "arch": "x64",
+  "imports": [],
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "permissions": [
+    "external_exec"
+  ],
+  "display_name": "data_cleaner",
+  "reason": "cleanup test data",
+  "guarantee": "only reads files"
 }

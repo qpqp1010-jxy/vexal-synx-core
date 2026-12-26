@@ -13,12 +13,12 @@ pub const E5001: &str = "E5001";
 pub const E9005: &str = "E9005";
 
 /// 所有有效的错误码
-pub const SYNX_ERROR_CODES: [&str; 11] = [
-    E0001, E1001, E1002, E1003, E2001, E2002, E2003, E3001, E4001, E5001, E9005,
+pub const SYNX_ERROR_CODES: [&str; 14] = [
+    E0001, E1001, E1002, E1003, E2001, E2002, E2003, E2004, E2005, E2006, E3001, E4001, E5001, E9005,
 ];
 
 /// 错误码含义表
-pub const SYNX_ERROR_MEANINGS: [(&str, &str); 11] = [
+pub const SYNX_ERROR_MEANINGS: [(&str, &str); 14] = [
     (E0001, "语法错误"),
     (E1001, "非法后缀/编码"),
     (E1002, "文件不存在"),
@@ -26,6 +26,9 @@ pub const SYNX_ERROR_MEANINGS: [(&str, &str); 11] = [
     (E2001, ".synxdecl 格式错误"),
     (E2002, "缺少 .synxdecl"),
     (E2003, "函数不在白名单"),
+    (E2004, "exe 未声明 main"),
+    (E2005, "kernel 未导入依赖"),
+    (E2006, "IR 非法 placement/设备"),
     (E3001, "权限声明非法或不匹配"),
     (E4001, "容器写入/解析失败"),
     (E5001, "哈希校验失败"),
@@ -67,7 +70,7 @@ mod tests {
 
     #[test]
     fn test_all_error_codes() {
-        assert_eq!(SYNX_ERROR_CODES.len(), 11);
+        assert_eq!(SYNX_ERROR_CODES.len(), 14);
         for code in &SYNX_ERROR_CODES {
             assert!(error_code_exists(code));
         }

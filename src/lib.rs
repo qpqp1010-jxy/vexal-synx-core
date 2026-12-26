@@ -6,3 +6,4 @@ pub mod pack;
 pub mod verify;
 pub mod inspect;
 pub mod doctor;
+pub mod aipkg;

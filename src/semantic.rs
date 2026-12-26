@@ -1,4 +1,4 @@
-// 语义校验：权限域互斥 + 声明白名单
+// 语义校验：权限域互斥 + 声明白名单 + .synxdecl 一致性
 // 仅使用 Rust 标准库
 
 // 权限域
@@ -21,7 +21,28 @@ pub struct Decl {
     pub words: Vec<String>,
 }
 
-pub fn check_ast(text: &str, _examples_dir: &str) -> Result<(), (String, String)> {
+// .synxdecl 文件信息（用于 E2001/E2002 校验）
+#[derive(Debug, Clone)]
+pub struct DeclFile {
+    pub path: String,
+    pub content: String,
+    pub sha256: String,
+    pub name: String,
+    pub kind: String,
+    pub parse_ok: bool,
+    pub fields: Vec<String>, // 已内联的字段列表
+}
+
+// E2001: .synxdecl 格式错误 (JSON 不合法 / 字段缺失)
+pub fn err_2001(msg: String) -> (String, String) {
+    ("E2001".to_string(), msg)
+}
+// E2002: 缺少 .synxdecl
+pub fn err_2002(msg: String) -> (String, String) {
+    ("E2002".to_string(), msg)
+}
+
+pub fn check_ast(text: &str, examples_dir: &str) -> Result<(), (String, String)> {
     let mut decls: Vec<Decl> = Vec::new();
     let mut errors: Vec<(String, String)> = Vec::new();
 
@@ -75,6 +96,17 @@ pub fn check_ast(text: &str, _examples_dir: &str) -> Result<(), (String, String)
     // 处理最后一个 decl
     if let Some(d) = current.as_ref() {
         check_dcl(d, &mut errors);
+        decls.push(d.clone());
+    }
+
+    // E2001/E2002: .synxdecl 真实校验（在 main 入口之上）
+    // E2002 只在文件不存在时返回，E2001 在文件存在但格式错误时返回
+    if !check_decl_files(decls.iter(), examples_dir, &mut errors) {
+        if errors.is_empty() {
+            return Err(("E2002".to_string(), "decl file not found".to_string()));
+        }
+        // 文件存在但格式错误，继续返回 E2001 错误
+        return Err(errors[0].clone());
     }
 
     if errors.is_empty() {
@@ -82,6 +114,39 @@ pub fn check_ast(text: &str, _examples_dir: &str) -> Result<(), (String, String)
     } else {
         Err(errors[0].clone())
     }
+}
+
+/// 检查 .synxdecl 文件是否存在且格式正确
+/// E2002: 缺少 .synxdecl  declaration
+/// E2001: .synxdecl 格式错误 / JSON 不合法 / 字段缺失
+fn check_decl_files<'a>(decls: impl Iterator<Item = &'a Decl>, dir: &str, errors: &mut Vec<(String, String)>) -> bool {
+    let mut all_ok = true;
+    for d in decls {
+        // 每个导出/import 的资源需要对应的 .synxdecl
+        if d.imports.is_empty() { continue; }
+        // 简化：只要 import 存在就读对应的 .synxdecl 文件
+        for import in d.imports.iter() {
+            // 示例路径
+            let decl_path = format!("{}{}{}.synxdecl", dir, std::path::MAIN_SEPARATOR, import);
+            if !std::path::Path::new(&decl_path).exists() {
+                errors.push(("E2002".to_string(), format!("{} missing {} declaration file", d.name, import)));
+                all_ok = false;
+            } else {
+                // 读取并校验 .synxdecl JSON
+                if let Ok(content) = std::fs::read_to_string(&decl_path) {
+                    // 简化的 JSON 校验：必须包含必要的字段
+                    let required_fields = ["schema_version", "name", "kind", "sha256", "permissions"];
+                    for field in required_fields.iter() {
+                        if !content.contains(&format!("\"{}\"", field)) {
+                            errors.push(("E2001".to_string(), format!("{} decl {} missing field {}", d.name, import, field)));
+                            all_ok = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    all_ok
 }
 
 fn check_dcl(d: &Decl, errors: &mut Vec<(String, String)>) {
@@ -213,7 +278,7 @@ fn check_imports(d: &Decl, errors: &mut Vec<(String, String)>) {
     }
 }
 
-trait HasMain {
+pub trait HasMain {
     fn main_is_set(&self) -> bool;
 }
 

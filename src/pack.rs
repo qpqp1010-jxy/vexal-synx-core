@@ -254,7 +254,7 @@ pub fn build(text: &str) -> Result<String, (String, String)> {
             let tail = sha256_digest(&written);
             written.extend_from_slice(&tail);
 
-            file.write_all(&written).unwrap();
+            file.write_all(&written).map_err(|e| ("E4001".to_string(), format!("write failed: {}", e)))?;
             Ok(path.clone())
         }
         Err(e) => Err(("E4001".to_string(), format!("write failed: {}", e))),

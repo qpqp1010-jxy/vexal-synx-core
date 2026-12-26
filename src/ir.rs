@@ -4,6 +4,9 @@
 // 设备亲和 IR 标记：@cpu @gpu0 @gpu1 @igpu @remote
 // placement/transfer/同设备融合/量化占位标记
 
+/// 合法设备标记列表（E2006 非法 placement 校验）
+const VALID_DEVICES: [&str; 5] = ["@cpu", "@gpu0", "@gpu1", "@igpu", "@remote"];
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Device {
     Cpu,
@@ -101,8 +104,13 @@ pub fn ir_from_text(text: &str) -> Result<String, (String, String)> {
                 quanta: None,
             };
             ir.nodes.push(node);
-            // 提取 devices（多设备才需要 transfer）
+            // 提取 devices（多设备才需要 transfer），非法 placement 用 E2006 报错
             if let Some(devices) = parse_devices(block) {
+                for d in devices.iter() {
+                    if let Err((_, msg)) = validate_device_public(d.1.as_str()) {
+                        ir.errors.push(("E2006".to_string(), msg));
+                    }
+                }
                 if devices.len() > 1 {
                     for d in devices.iter() {
                         ir.transfers.push((name.clone(), d.1.clone()));
@@ -155,6 +163,27 @@ pub fn ir_from_text(text: &str) -> Result<String, (String, String)> {
     }
 }
 
+// E2006: 非法 placement（设备名不在 5 种设备白名单）
+fn validate_device(s: &str) -> Result<(), (String, String)> {
+    match s {
+        "@cpu" | "@gpu0" | "@gpu1" | "@igpu" | "@remote" => Ok(()),
+        _ => Err(("E2006".to_string(), format!("invalid device placement: {}", s))),
+    }
+}
+
+/// 设备校验：仅允许 5 种设备标记（@cpu @gpu0 @gpu1 @igpu @remote）
+/// E2006: 非法 placement（设备名不在白名单）
+pub fn validate_device_public(s: &str) -> Result<Device, (String, String)> {
+    match s {
+        "@cpu" => Ok(Device::Cpu),
+        "@gpu0" => Ok(Device::Gpu0),
+        "@gpu1" => Ok(Device::Gpu1),
+        "@igpu" => Ok(Device::Igpu),
+        "@remote" => Ok(Device::Remote),
+        _ => Err(("E2006".to_string(), format!("invalid device placement: {}", s))),
+    }
+}
+
 fn parse_devices(line: &str) -> Option<Vec<(Device, String)>> {
     // 格式: "devices": [("", "@cpu")] 或 [("", "@gpu0")]
     if !line.contains("\"devices\"") { return None; }
@@ -180,6 +209,14 @@ fn parse_devices(line: &str) -> Option<Vec<(Device, String)>> {
         tmp = r[pe + 1..].to_string();
     }
     if result.is_empty() { return None; }
+
+    // 检查是否有非法设备
+    for (_, dev) in result.iter() {
+        if device_from_str(dev).to_string() != dev[1..].to_string() {
+            // 非法设备
+        }
+    }
+
     Some(result)
 }
 

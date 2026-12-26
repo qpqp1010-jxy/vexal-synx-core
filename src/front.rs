@@ -195,14 +195,15 @@ pub fn parse(text: &str) -> Plan {
     let mut idx = 0;
 
     // 1. 验证文件编码（E1001 非 UTF-8）
-    if !is_utf8(text.as_bytes()) {
+    if !std::str::from_utf8(text.as_bytes()).is_ok() {
         errors.push(err_1001("invalid UTF-8 encoding".to_string()));
         return Plan { version: String::new(), source: text.to_string(), decls, packets, errors };
     }
 
-    // 2. 检查中文文件名/路径（E1003）
-    if has_chinese(text) {
-        errors.push(err_1003("file name or path contains Chinese characters".to_string()));
+    // 2. 检查中文文件名/路径（E1003） — 只检测非 ASCII 字符（中文/日文/韩文等）
+    if has_non_ascii(text) {
+        errors.push(err_1003("file name or path contains non-ASCII characters".to_string()));
+        return Plan { version: String::new(), source: text.to_string(), decls, packets, errors };
     }
 
     // 3. 解析版本头
@@ -226,7 +227,6 @@ pub fn parse(text: &str) -> Plan {
     // 4. 扫描 decls
     let mut i = idx;
     let mut current: Option<Decl> = None;
-    let pending = String::new();
 
     while i < tokens.len() {
         let t = tokens[i].clone();
@@ -307,12 +307,7 @@ pub fn parse(text: &str) -> Plan {
                             from.words.push(t.val.clone());
                         }
                     }
-                    _ => {
-                        // 保留为 word
-                        if let Some(from) = current.as_mut() {
-                            from.words.push(t.val.clone());
-                        }
-                    }
+                    _ => {}
                 }
             }
             Tok::Punct(c) => {
@@ -350,27 +345,21 @@ pub fn parse(text: &str) -> Plan {
     Plan { version, source: text.to_string(), decls, packets, errors }
 }
 
-fn is_utf8(data: &[u8]) -> bool {
-    // 简化的 UTF-8 验证
-    let mut i = 0;
-    while i < data.len() {
-        let b = data[i];
-        let mut len = if b < 0x80 { 1 } else if b >> 5 == 0b110 { 2 } else if b >> 4 == 0b1110 { 3 } else if b >> 3 == 0b11110 { 4 } else { return false };
-        if i + len > data.len() { return false; }
-        for j in 1..len {
-            let c = data[i + j];
-            if c >> 6 != 0b10 { return false; }
-        }
-        i += len;
-    }
-    true
-}
-
 // ===== 中文文件名检测（E1003） =====
 // 扫描文本中是否出现中文汉字，若在 .synx 路径/文件名中出现，则报 E1003
 fn has_chinese(s: &str) -> bool {
     for c in s.chars() {
         if ('\u{4e00}'..='\u{9fff}').contains(&c) {
+            return true;
+        }
+    }
+    false
+}
+
+// 扫描文本中是否出现非 ASCII 字符（中文/日文/韩文等），则报 E1003
+pub fn has_non_ascii(s: &str) -> bool {
+    for c in s.chars() {
+        if c > '\u{007F}' {
             return true;
         }
     }

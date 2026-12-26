@@ -7,6 +7,44 @@ edition = "2021"
 name = "synx_tool"
 path = "src/lib.rs"
 
+# 统一入口（保留兼容）
 [[bin]]
 name = "synx-tool"
 path = "src/main.rs"
+
+# 独立 exe 入口，每个功能可直接终端调用
+[[bin]]
+name = "front"
+path = "src/bin/front.rs"
+
+[[bin]]
+name = "semantic"
+path = "src/bin/semantic.rs"
+
+[[bin]]
+name = "ir"
+path = "src/bin/ir.rs"
+
+[[bin]]
+name = "pack"
+path = "src/bin/pack.rs"
+
+[[bin]]
+name = "verify"
+path = "src/bin/verify.rs"
+
+[[bin]]
+name = "inspect"
+path = "src/bin/inspect.rs"
+
+[[bin]]
+name = "doctor"
+path = "src/bin/doctor.rs"
+
+[[bin]]
+name = "aipkg"
+path = "src/bin/aipkg.rs"
+
+[[bin]]
+name = "tool"
+path = "src/bin/tool.rs"

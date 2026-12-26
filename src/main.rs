@@ -1,4 +1,6 @@
 // 主入口 — 编译期工具集：synx-front / synx-ir / synx-semantic / synx-pack / synx-verify / synx-inspect / synx-doctor
+// 统一入口：synx-tool <command> [args...]
+// 独立 exe：src/bin/synx-*.exe，每个功能直接终端调用
 
 use std::env;
 use std::path::MAIN_SEPARATOR;
@@ -229,7 +231,7 @@ fn run_tests() {
             }
         };
         match semantic::check_ast(&content, &example_dir) {
-            Ok(()) => println!("OK   semantic {}", file),
+            Ok(_) => println!("OK   semantic {}", file),
             Err((code, msg)) => println!("{}  semantic {}", code, msg),
         }
     }
@@ -255,7 +257,7 @@ fn run_tests() {
         Ok(path) => {
             println!("OK   packed {}", path);
             match verify::verify_file(&path) {
-                Ok(()) => println!("OK   verify {}", path),
+                Ok(_) => println!("OK   verify {}", path),
                 Err((code, msg)) => println!("{}  verify {}", code, msg),
             }
             match inspect::inspect_file(&path) {
@@ -268,7 +270,7 @@ fn run_tests() {
 
     // 5. doctor（以项目根目录为基准搜索 examples）
     match doctor::doctor(".") {
-        Ok(()) => println!("OK   doctor"),
+        Ok(_) => println!("OK   doctor"),
         Err((code, msg)) => println!("{}  doctor {}", code, msg),
     }
 

@@ -7,6 +7,7 @@
 //   [5] 资源流（按索引连续排列，本段只读布局）
 //   [6] 尾部 32B 全局 SHA256
 // E5001: 魔数/长度/段/哈希校验失败
+// E4001: 段长度/偏移/索引异常
 
 use std::fs;
 
@@ -36,7 +37,7 @@ pub fn verify_file(bin_path: &str) -> Result<(), (String, String)> {
     let meta_len = read_u32(&data, MAGIC_LEN) as usize;
     let meta_end = MAGIC_LEN + 4 + meta_len;
     if data.len() < meta_end + 4 {
-        return Err(("E5001".to_string(), "meta length mismatch".to_string()));
+        return Err(("E4001".to_string(), "meta length mismatch".to_string()));
     }
     let meta = &data[MAGIC_LEN + 4..meta_end];
 
@@ -44,7 +45,7 @@ pub fn verify_file(bin_path: &str) -> Result<(), (String, String)> {
     let ast_len = read_u32(&data, meta_end) as usize;
     let ast_end = meta_end + 4 + ast_len;
     if data.len() < ast_end + 4 {
-        return Err(("E5001".to_string(), "ast length mismatch".to_string()));
+        return Err(("E4001".to_string(), "ast length mismatch".to_string()));
     }
     let ast = &data[meta_end + 4..ast_end];
 
@@ -53,7 +54,7 @@ pub fn verify_file(bin_path: &str) -> Result<(), (String, String)> {
     let index_len = read_u32(&data, idx_pos) as usize;
     let index_end = idx_pos + 4 + index_len;
     if data.len() < index_end + TAIL_LEN {
-        return Err(("E5001".to_string(), "index length mismatch".to_string()));
+        return Err(("E4001".to_string(), "index length mismatch".to_string()));
     }
     let index = &data[idx_pos + 4..index_end];
 
@@ -61,7 +62,7 @@ pub fn verify_file(bin_path: &str) -> Result<(), (String, String)> {
     let res_start = index_end;
     let res_end = data.len() - TAIL_LEN;
     if res_end < res_start {
-        return Err(("E5001".to_string(), "resource stream overflow".to_string()));
+        return Err(("E4001".to_string(), "resource stream overflow".to_string()));
     }
     let _resources = &data[res_start..res_end];
 
@@ -82,6 +83,12 @@ pub fn verify_file(bin_path: &str) -> Result<(), (String, String)> {
     let idx_ok = index_str_has(index, "resources");
     if !idx_ok {
         return Err(("E5001".to_string(), "index JSON missing key".to_string()));
+    }
+
+    // 8. 资源内联 decl 基本结构
+    let decl_ok = index_str_has(index, "decl") && index_str_has(index, "sha256");
+    if !decl_ok {
+        return Err(("E5001".to_string(), "index decl missing".to_string()));
     }
 
     Ok(())

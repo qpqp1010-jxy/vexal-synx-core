@@ -1,0 +1,2 @@
+kernel main
+import "math_cuda"

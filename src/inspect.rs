@@ -1,4 +1,4 @@
-// 检查器：只读展示 manifest/五段/资源/内联 decl/placement
+// 检查器：只读展示 manifest/五段/资源/内联 decl/placement/tail_verify
 // 与 pack.rs/verify.rs 保持完全一致的布局，仅解析不修改
 
 use std::fs;
@@ -27,7 +27,7 @@ pub fn inspect_file(path: &str) -> Result<String, (String, String)> {
     // 2. meta_len + meta
     let meta_len = u32_to_usize(&data, MAGIC_LEN);
     let meta_end = MAGIC_LEN + 4 + meta_len;
-    if data.len() < meta_end + 4 {
+    if data.len() < meta_end + 4 || meta_len > data.len() {
         return Err(("E5001".to_string(), "meta length mismatch".to_string()));
     }
     let meta = &data[MAGIC_LEN + 4..meta_end];
@@ -35,7 +35,7 @@ pub fn inspect_file(path: &str) -> Result<String, (String, String)> {
     // 3. ast_len + ast
     let ast_len = u32_to_usize(&data, meta_end);
     let ast_end = meta_end + 4 + ast_len;
-    if data.len() < ast_end + 4 {
+    if data.len() < ast_end + 4 || ast_len > data.len() {
         return Err(("E5001".to_string(), "ast length mismatch".to_string()));
     }
     let ast = &data[meta_end + 4..ast_end];
@@ -73,6 +73,7 @@ pub fn inspect_file(path: &str) -> Result<String, (String, String)> {
     out.push_str(&format!("resource_stream_len: {}\n", resources.len()));
     out.push_str(&format!("tail_sha256: {}\n", tail_hex));
     out.push_str(&format!("tail_verify: {}\n", if tail_match { "OK" } else { "MISMATCH" }));
+    out.push_str(&format!("meta_check: {}\n", if String::from_utf8_lossy(meta).contains("container_version") { "OK" } else { "MISMATCH" }));
 
     Ok(out)
 }
@@ -102,10 +103,20 @@ mod tests {
     fn test_inspect_roundtrip() {
         let text = "{\"version\": \"0.3\", \"decls\": []}";
         let _ = pack::build(text);
+        // 确保 output.synxm 存在
+        if !std::path::Path::new("output.synxm").exists() {
+            panic!("output.synxm 未生成");
+        }
         let report = inspect_file("output.synxm");
-        assert!(report.is_ok());
-        let report = report.unwrap();
-        assert!(report.contains("SYNX Inspect Report"));
-        assert!(report.contains("tail_verify: OK"));
+        match report {
+            Ok(r) => {
+                assert!(r.contains("SYNX Inspect Report"));
+                assert!(r.contains("tail_verify: OK"));
+                println!("Inspect output:\n{}", r);
+            }
+            Err((code, msg)) => {
+                panic!("inspect_file failed: {} - {}", code, msg);
+            }
+        }
     }
 }

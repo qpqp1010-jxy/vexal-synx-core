@@ -1,0 +1,16 @@
+{
+  "schema_version": "0.3",
+  "name": "kernel32.dll",
+  "kind": "dll",
+  "abi": "cdecl",
+  "arch": "x64",
+  "exports": [],
+  "imports": [],
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "permissions": [
+    "external_exec"
+  ],
+  "display_name": "Windows API basic library",
+  "reason": "system base API dependency",
+  "guarantee": "only system internal calls"
+}
