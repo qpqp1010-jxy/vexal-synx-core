@@ -1,0 +1,1 @@
+{"version": "0.3", "decls": [{"kind": "kernel", "name": "main", "ops": [], "imports": ["math_cuda"], "exports": ["unknown_func"], "permissions": [("internal", "internal")], "devices": [("", "@cpu")], "main": "main", "words": []}], "errors": []}

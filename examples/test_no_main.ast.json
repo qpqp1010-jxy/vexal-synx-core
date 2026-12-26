@@ -1,0 +1,1 @@
+{"version": "0.3", "decls": [{"kind": "exe", "name": "main", "ops": [], "imports": ["kernel32.dll"], "exports": ["main"], "permissions": [("external_bin", "external_exec")], "devices": [("", "@cpu")], "words": []}], "errors": []}

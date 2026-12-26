@@ -1,3 +1,1 @@
-declare_permission("external_dll", "external_exec");
-declare_permission("external_bin", "external_exec");
-export matmul;
+{"version": "0.3", "decls": [{"kind": "kernel", "name": "main", "ops": [], "imports": ["math_cuda"], "exports": ["matmul"], "permissions": [("internal", "internal")], "devices": [("", "@cpu")], "main": "main", "words": []}], "errors": []}

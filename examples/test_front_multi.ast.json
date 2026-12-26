@@ -1,0 +1,1 @@
+{"version": "0.3", "source": "examples/test_front_multi.synx", "decls": [{"kind": "exe", "name": "main", "ops": [], "imports": ["math_cuda"], "exports": ["main", "matmul"], "permissions": [("external_bin", "external_exec")], "devices": [("", "@cpu"), ("", "@gpu0")], "main": "main", "words": []}], "errors": []}

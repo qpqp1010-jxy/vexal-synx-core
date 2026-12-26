@@ -1,6 +1,12 @@
 [package]
 name = "synx-tool"
-version = "0.2.0"
+version = "0.3.0-dev"
 edition = "2021"
 
-[dependencies]
+[lib]
+name = "synx_tool"
+path = "src/lib.rs"
+
+[[bin]]
+name = "synx-tool"
+path = "src/main.rs"

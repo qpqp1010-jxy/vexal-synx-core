@@ -1,0 +1,7 @@
+version "0.3"
+kernel main
+import "math_cuda"
+export "matmul"
+declare_permission("external_dll", "external_exec")
+set_main "main"
+@cpu

@@ -1,5 +1,0 @@
-declare_permission("external_dll", "external_exec");
-declare_permission("external_bin", "external_exec");
-export matmul;
-export transpose;
-export unknown_func;

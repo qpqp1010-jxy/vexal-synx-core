@@ -1,78 +1,63 @@
-/// SYNX v0.2 编译链工具集 - 环境检查工具
-///
-/// 检查工具链 exe、测试目录/DLL/EXE/.synxdecl、权限声明/白名单
-
 use std::fs;
+use std::path::Path;
 
-/// 检查工具链
-pub fn check_toolchain() -> Result<Vec<String>, String> {
-    let mut errors = Vec::new();
-    let mut info = Vec::new();
-    
-    // 检查工具列表
-    let tools = vec![
-        "synx-front.exe",
-        "synx-semantic.exe",
-        "synx-ir.exe",
-        "synx-pack.exe",
-        "synx-verify.exe",
-        "synx-inspect.exe",
-        "synx-doctor.exe",
-        "aipkg.exe",
-        "synx-model.exe",
-        "synx-restore.exe",
-        "synx-tool.exe",
-    ];
-    
-    for tool in tools {
-        if let Ok(_) = fs::metadata(tool) {
-            info.push(format!("{}: found", tool));
-        } else {
-            errors.push(format!("{}: not found", tool));
-        }
-    }
-    
-    Ok(errors.iter().chain(info.iter()).map(|s| s.to_string()).collect())
+// 医生检查：工具链 exe/测试资源/权限/白名单
+// 工具链 exe 搜索范围：从当前 exe 所在目录向上逐层搜索，避免独立起于 dependencies 时遗漏
+
+fn dir_exists(p: &str) -> bool {
+    Path::new(p).exists()
 }
 
-/// 检查示例文件
-pub fn check_examples() -> Result<Vec<String>, String> {
-    let mut errors = Vec::new();
-    let mut info = Vec::new();
-    
-    // 检查示例文件
-    let files = vec![
-        "examples/test.synx",
-        "examples/math_cuda.dll",
-        "examples/math_cuda.synxdecl",
-        "examples/data_cleaner.exe",
-        "examples/data_cleaner.synxdecl",
-    ];
-    
-    for file in files {
-        if let Ok(_) = fs::metadata(file) {
-            info.push(format!("{}: found", file));
-        } else {
-            errors.push(format!("{}: not found", file));
+// 从给定目录向上（含本级）搜索 synx-tool.exe
+fn find_tool_exe(start: &str) -> Option<String> {
+    let mut dir = start.to_string();
+    loop {
+        let p = format!("{}{}synx-tool.exe", dir, std::path::MAIN_SEPARATOR);
+        if dir_exists(&p) {
+            return Some(p);
+        }
+        // 向上走一级
+        let parent = std::path::Path::new(&dir).parent();
+        match parent {
+            Some(pd) if !pd.display().to_string().is_empty() => dir = pd.display().to_string(),
+            _ => break,
         }
     }
-    
-    // 检查权限声明
-    let perm_files = vec!["examples/math_cuda.synxdecl", "examples/data_cleaner.synxdecl"];
-    for file in perm_files {
-        let content = fs::read_to_string(file).unwrap_or_default();
-        if content.contains("external_dll") || content.contains("external_bin") {
-            info.push(format!("{}: permission declared", file));
-        } else {
-            errors.push(format!("{}: permission missing", file));
-        }
-    }
-    
-    Ok(errors.iter().chain(info.iter()).map(|s| s.to_string()).collect())
+    None
 }
 
-/// 主入口
-pub fn main() -> Result<(), String> {
-    println!("synx-doctor: environment checker");
+pub fn doctor(dir: &str) -> Result<(), (String, String)> {
+    let mut errors: Vec<(String, String)> = Vec::new();
+
+    // 1. 检查工具链 exe
+    let own_dir = std::env::current_exe()
+        .map(|p| p.parent().unwrap().display().to_string())
+        .unwrap_or_default();
+    if find_tool_exe(&own_dir).is_none() && find_tool_exe(dir).is_none() {
+        errors.push(("E6001".to_string(), "toolchain exe not found".to_string()));
+    }
+
+    // 2. 检查测试资源（examples/math_cuda.synx）
+    let test_resource = format!("{}{}examples{}math_cuda.synx", dir, std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
+    if !Path::new(&test_resource).exists() {
+        errors.push(("E6002".to_string(), "test resource not found".to_string()));
+    }
+
+    // 3. 检查权限声明（kernel internal / exe external_bin / dll external_dll 均可）
+    let example_file = format!("{}{}examples{}test_ok.ast.json", dir, std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
+    if let Ok(text) = fs::read_to_string(&example_file) {
+        if !text.contains("external_dll") && !text.contains("external_bin") && !text.contains("internal") {
+            errors.push(("E6003".to_string(), "permission not declared".to_string()));
+        }
+        // 4. 检查导出的白名单（matmul）
+        if !text.contains("matmul") {
+            errors.push(("E6004".to_string(), "export whitelist function not found".to_string()));
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(errors[0].clone());
+    }
+
     Ok(())
 }

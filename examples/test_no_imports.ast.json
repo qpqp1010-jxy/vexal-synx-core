@@ -1,0 +1,1 @@
+{"version": "0.3", "decls": [{"kind": "kernel", "name": "main", "ops": [], "imports": [], "exports": ["matmul"], "permissions": [], "devices": [("", "@cpu")], "main": "main", "words": []}], "errors": []}

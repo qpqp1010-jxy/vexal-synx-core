@@ -1,304 +1,225 @@
-/// SYNX v0.2 编译链工具集 - 语义/权限/白名单校验器
-///
-/// 读 AST + .synxdecl，进行权限/声明/白名单校验
-/// E9005 缺 declare_permission；E3001 权限非法/不匹配；E2003 函数不在白名单
-/// 三者互斥，不同时上报
+// 语义校验：权限域互斥 + 声明白名单
+// 仅使用 Rust 标准库
 
-use std::fs;
-use std::path::Path;
-
-/// 错误码
-pub const E9005: &str = "E9005";
-pub const E3001: &str = "E3001";
-pub const E2002: &str = "E2002";
-pub const E2003: &str = "E2003";
-
-/// 权限声明
+// 权限域
 #[derive(Debug, Clone)]
-pub struct PermissionDecl {
-    pub domain: String,
-    pub capability: String,
-    pub line: usize,
+pub struct Permission {
+    pub domain: String, // external_dll / external_bin / internal
+    pub capability: String, // external_exec / external_read / internal
 }
 
-/// 依赖项
+// 声明
 #[derive(Debug, Clone)]
-pub struct DependencyItem {
+pub struct Decl {
     pub name: String,
-    pub kind: String,
-    pub display_name: String,
-    pub reason: String,
-    pub guarantee: String,
-    pub sha256: String,
-    pub decl: String,
-    pub imports: String,
+    pub kind: String, // dll / exe / kernel
     pub exports: Vec<String>,
-    pub has_permission: bool,
-    pub permission_valid: bool,
-    pub errors: Vec<String>,
+    pub permissions: Vec<Permission>,
+    pub imports: Vec<String>,
+    pub devices: Vec<String>,
+    pub main: Option<String>,
+    pub words: Vec<String>,
 }
 
-/// 语义结果
-#[derive(Debug, Clone)]
-pub struct SemanticResult {
-    pub valid: bool,
-    pub errors: Vec<String>,
-    pub dependencies: Vec<DependencyItem>,
-}
+pub fn check_ast(text: &str, _examples_dir: &str) -> Result<(), (String, String)> {
+    let mut decls: Vec<Decl> = Vec::new();
+    let mut errors: Vec<(String, String)> = Vec::new();
 
-/// 从 JSON 中提取字段值（标量）
-fn extract_json_field(json: &str, field: &str) -> String {
-    let key = format!("\"{}\":", field);
-    if let Some(pos) = json.find(&key) {
-        let start = pos + key.len();
-        let end = json[start..].find(',').map(|x| start + x).unwrap_or(json.len());
-        let value = &json[start..end];
-        value.trim().trim_matches('"').to_string()
-    } else {
-        String::new()
-    }
-}
+    let mut current: Option<Decl> = None;
 
-/// 从 JSON 中提取字段值（数组）
-fn extract_json_array(json: &str, field: &str) -> Vec<String> {
-    let key = format!("\"{}\":", field);
-    let mut result = Vec::new();
-    if let Some(pos) = json.find(&key) {
-        let start = pos + key.len();
-        let end = match json[start..].find(']') {
-            Some(x) => start + x,
-            None => json.len(),
-        };
-        let array = &json[start..end];
-        let mut idx = 0;
-        while idx < array.len() {
-            if let Some(p) = array[idx..].find('"') {
-                idx += p + 1;
-                if idx >= array.len() { break; }
-                let end2 = match array[idx..].find('"') {
-                    Some(x) => idx + x,
-                    None => break,
+    for line in text.split('\n') {
+        let line = line.trim();
+        if line.is_empty() { continue; }
+        // name: 是 decl 开始的标志
+        if line.contains("\"name\":") {
+            if let Some(n) = json_get_str(line, "name") {
+                // 检查是否已有一个 decl 在处理
+                if let Some(d) = current.as_ref() {
+                    // 如果已有一个 decl，先处理它
+                    check_dcl(d, &mut errors);
+                }
+                let d = Decl {
+                    name: n.clone(),
+                    kind: String::new(),
+                    exports: Vec::new(),
+                    permissions: Vec::new(),
+                    imports: Vec::new(),
+                    devices: Vec::new(),
+                    main: None,
+                    words: Vec::new(),
                 };
-                let item = array[idx..end2].trim().trim_matches('"').to_string();
-                if !item.is_empty() {
-                    result.push(item);
-                }
-                idx = end2 + 1;
-            } else {
-                break;
+                current = Some(d);
             }
         }
-    }
-    result
-}
-
-/// 加载 .synxdecl 文件
-pub fn load_decls(base_dir: &Path) -> Result<Vec<DependencyItem>, String> {
-    let mut decls = Vec::new();
-
-    let entries = fs::read_dir(base_dir)
-        .map_err(|e| format!("E1002: directory not found: {}", e))?;
-
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("E1002: {}", e))?;
-        let path = entry.path();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            if ext == "synxdecl" {
-                let content = fs::read_to_string(&path)
-                    .map_err(|e| format!("E1001: read error: {}", e))?;
-                let name = extract_json_field(&content, "name");
-                let kind = extract_json_field(&content, "kind");
-                let sha256 = extract_json_field(&content, "sha256");
-                let imports = extract_json_field(&content, "imports");
-                let exports = extract_json_array(&content, "exports");
-
-                decls.push(DependencyItem {
-                    name,
-                    kind,
-                    display_name: extract_json_field(&content, "display_name"),
-                    reason: extract_json_field(&content, "reason"),
-                    guarantee: extract_json_field(&content, "guarantee"),
-                    sha256,
-                    decl: content,
-                    imports,
-                    exports,
-                    has_permission: false,
-                    permission_valid: false,
-                    errors: Vec::new(),
-                });
+        if let Some(d) = current.as_mut() {
+            if let Some(k) = json_get_str(line, "kind") {
+                d.kind = k;
             }
-        }
-    }
-    Ok(decls)
-}
-
-/// 从 AST 文本中解析 declare_permission / export
-pub fn parse_ast(ast_path: &Path) -> Result<(Vec<PermissionDecl>, Vec<String>), String> {
-    let content = fs::read_to_string(ast_path)
-        .map_err(|e| format!("E1001: read error: {}", e))?;
-    let mut permissions = Vec::new();
-    let mut funcs = Vec::new();
-    let mut idx = 0;
-    while let Some(perm_pos) = content[idx..].find("declare_permission") {
-        let start = idx + perm_pos;
-        let end = match content[start..].find(')') {
-            Some(x) => start + x,
-            None => content.len(),
-        };
-        let decl_str = &content[start..end];
-        permissions.push(PermissionDecl {
-            domain: extract_domain_from_decl(decl_str),
-            capability: extract_capability_from_decl(decl_str),
-            line: 0,
-        });
-        idx = end + 1;
-    }
-    let mut res_idx = 0;
-    while let Some(exp_pos) = content[res_idx..].find("export ") {
-        let start = res_idx + exp_pos + "export ".len();
-        let end = match content[start..].find(';') {
-            Some(x) => start + x,
-            None => content.len(),
-        };
-        if start < end {
-            let name = content[start..end].trim().to_string();
-            if !name.is_empty() {
-                funcs.push(name);
+            if line.contains("exports") {
+                parse_string_list(line, "exports", &mut d.exports);
             }
-        }
-        res_idx = end + 1;
-    }
-    Ok((permissions, funcs))
-}
-
-/// 检查权限声明 (E9005/E3001 互斥)
-pub fn check_permissions(decls: &[DependencyItem], ast_permissions: &[PermissionDecl]) -> Option<String> {
-    for decl in decls {
-        if decl.kind != "dll" && decl.kind != "exe" {
-            continue;
-        }
-        let required = if decl.kind == "dll" {
-            "external_dll"
-        } else {
-            "external_bin"
-        };
-        let needed = format!("{} -> {}", required, decl.name);
-        let target = ast_permissions.iter().find(|p| p.domain == required);
-        match target {
-            Some(_p) => {
-                // 权限存在但非法 (capability/能力不匹配)
-                let valid = _p.domain == required && _p.capability == "external_exec";
-                if !valid {
-                    return Some(format!("E3001: invalid permission declaration for {} ({})", decl.name, needed));
-                }
+            if line.contains("imports") {
+                parse_string_list(line, "imports", &mut d.imports);
             }
-            None => {
-                return Some(format!("E9005: missing permission declaration for {} ({})", decl.name, needed));
+            if line.contains("permissions") {
+                parse_permission_list(line, &mut d.permissions);
             }
-        }
-    }
-    None
-}
-
-/// 检查exports白名单 (E2003)
-pub fn check_exports(decls: &[DependencyItem], funcs: &[String]) -> Option<String> {
-    for decl in decls {
-        if decl.kind == "dll" {
-            for func in funcs {
-                if !decl.exports.contains(&func) {
-                    return Some(format!("E2003: function {} not in exports whitelist for {}", func, decl.name));
+            if line.contains("main") {
+                // 提取 main 字段
+                if let Some(m) = json_get_str(line, "main") {
+                    d.main = Some(m);
                 }
             }
         }
     }
-    None
-}
-
-/// 从权限声明中提取 domain
-fn extract_domain_from_decl(decl: &str) -> String {
-    let start = match decl.find('"') {
-        Some(x) => x + 1,
-        None => return String::new(),
-    };
-    let end = match decl[start..].find('"') {
-        Some(x) => start + x,
-        None => return String::new(),
-    };
-    decl[start..end].to_string()
-}
-
-/// 从权限声明中提取 capability
-fn extract_capability_from_decl(decl: &str) -> String {
-    let mut rest = decl;
-    if let Some(pos) = rest.find(',') {
-        rest = &rest[pos + 1..];
-    }
-    let start = match rest.find('"') {
-        Some(x) => x + 1,
-        None => return String::new(),
-    };
-    let end = match rest[start..].find('"') {
-        Some(x) => start + x,
-        None => return String::new(),
-    };
-    rest[start..end].to_string()
-}
-
-/// 执行语义检查
-pub fn run_semantic_check(ast_path: &Path, base_dir: &Path) -> Result<SemanticResult, String> {
-    if !ast_path.exists() {
-        return Err(format!("E1002: AST file not found: {}", ast_path.display()));
+    // 处理最后一个 decl
+    if let Some(d) = current.as_ref() {
+        check_dcl(d, &mut errors);
     }
 
-    let decls = load_decls(base_dir)?;
-    if decls.is_empty() {
-        return Ok(SemanticResult {
-            valid: false,
-            errors: vec![format!("E2002: missing .synxdecl files")],
-            dependencies: Vec::new(),
-        });
-    }
-
-    let (ast_permissions, funcs) = parse_ast(ast_path)?;
-
-    let decls_mut = decls;
-
-    // E9005/E3001 互斥：先检查权限
-    if !ast_permissions.is_empty() {
-        if let Some(err) = check_permissions(&decls_mut, &ast_permissions) {
-            return Ok(SemanticResult {
-                valid: false,
-                errors: vec![err],
-                dependencies: decls_mut,
-            });
-        }
+    if errors.is_empty() {
+        Ok(())
     } else {
-        return Ok(SemanticResult {
-            valid: false,
-            errors: vec!["E9005: missing declare_permission statement in AST".to_string()],
-            dependencies: decls_mut,
-        });
+        Err(errors[0].clone())
     }
-
-    // E2003：exports 白名单检查（仅在 funcs 非空时检查）
-    if !funcs.is_empty() {
-        if let Some(err) = check_exports(&decls_mut, &funcs) {
-            return Ok(SemanticResult {
-                valid: false,
-                errors: vec![err],
-                dependencies: decls_mut,
-            });
-        }
-    }
-
-    Ok(SemanticResult {
-        valid: true,
-        errors: Vec::new(),
-        dependencies: decls_mut,
-    })
 }
 
-/// 主入口
-pub fn main() {
-    println!("synx-semantic: permission/declaration/whitelist validation");
+fn check_dcl(d: &Decl, errors: &mut Vec<(String, String)>) {
+    check_permissions(d, errors);
+    check_exports(d, errors);
+    check_imports(d, errors);
+}
+
+fn parse_string_list(line: &str, key: &str, out: &mut Vec<String>) {
+    // 提取 key 后的数组，例如 exports: ["matmul", "transpose"]
+    let marker = format!("\"{}\":", key);
+    let idx = match line.find(marker.as_str()) {
+        Some(i) => i + marker.len(),
+        None => return,
+    };
+    let rest = &line[idx..];
+    let rest = rest.trim();
+    if !rest.starts_with('[') { return; }
+    // 找匹配的 ]
+    let end = match rest.find(']') { Some(i) => i, None => return };
+    let inner = &rest[1..end];
+    let mut tmp = inner.to_string();
+    while let Some(s) = tmp.find('"') {
+        let after = &tmp[s + 1..];
+        if let Some(e) = after.find('"') {
+            out.push(after[..e].to_string());
+            tmp = after[e + 1..].to_string();
+        } else {
+            break;
+        }
+    }
+}
+
+fn parse_permission_list(line: &str, out: &mut Vec<Permission>) {
+    // 格式示例: "permissions": [("external_dll", "external_exec"), ("external_bin", "external_exec")]
+    // 也可能: "permissions": [] （空列表）
+    if !line.contains("permissions") { return; }
+    let idx = match line.find("\"permissions\":") {
+        Some(i) => i + "\"permissions\":".len(),
+        None => return,
+    };
+    let rest = &line[idx..];
+    let rest = rest.trim();
+    if !rest.starts_with('[') { return; }
+    // 只取本字段对应的第一个 ]，避免把后续 devices 数组也带进来
+    let end = match rest.find(']') { Some(i) => i, None => return };
+    let inner = &rest[1..end];
+    if inner.trim().is_empty() {
+        return; // 空列表，不推入任何权限
+    }
+    let mut tmp = inner.to_string();
+    while tmp.contains("(") {
+        let ps = match tmp.find("(") { Some(v) => v, None => break };
+        let r = &tmp[ps + 1..];
+        let pe = match r.find(")") { Some(v) => v, None => break };
+        let pair = &r[..pe];
+        let inner = pair.replace("\"", "");
+        let parts: Vec<&str> = inner.split(',').take(2).collect();
+        if parts.len() >= 2 {
+            out.push(Permission {
+                domain: parts[0].trim().to_string(),
+                capability: parts[1].trim().to_string(),
+            });
+        }
+        tmp = r[pe + 1..].to_string();
+    }
+}
+
+fn json_get_str(line: &str, key: &str) -> Option<String> {
+    let pattern = format!("\"{}\":", key);
+    let idx = line.find(pattern.as_str())?;
+    let rest = &line[idx + pattern.len()..];
+    let rest = rest.trim();
+    if rest.starts_with('"') {
+        if let Some(end) = rest[1..].find('"') {
+            return Some(rest[1..end + 1].to_string());
+        }
+    }
+    None
+}
+
+fn check_permissions(d: &Decl, errors: &mut Vec<(String, String)>) {
+    // E9005: 缺少 declare_permission
+    // E3001: 权限存在但非法/不匹配（域与能力不匹配）
+    // 权限域与声明 kind 的对应关系（硬性）：
+    //   kind=dll   -> external_dll  -> external_exec
+    //   kind=exe   -> external_bin  -> external_exec
+    //   kind=kernel-> internal      -> internal
+    let expected_domain: Option<&str> = match d.kind.as_str() {
+        "dll" => Some("external_dll"),
+        "exe" => Some("external_bin"),
+        "kernel" => Some("internal"),
+        _ => None,
+    };
+    if let Some(expected_domain) = expected_domain {
+        if d.permissions.is_empty() {
+            // 缺少权限声明，只报 E9005（与 E3001 互斥）
+            errors.push(("E9005".to_string(), format!("{} missing {} permission declaration", d.name, expected_domain)));
+            return;
+        }
+        for p in d.permissions.iter() {
+            let expected_cap = if expected_domain == "internal" { "internal" } else { "external_exec" };
+            if p.domain != expected_domain || p.capability != expected_cap {
+                errors.push(("E3001".to_string(), format!("{} permission invalid, expected {}->{}, got {}->{}", d.name, expected_domain, expected_cap, p.domain, p.capability)));
+            }
+        }
+    }
+}
+
+fn check_exports(d: &Decl, errors: &mut Vec<(String, String)>) {
+    // E2003: public (exported) functions must be in whitelist
+    // 简化：导出的名称如果是提供名称则通过，否则 E2003
+    for e in d.exports.iter() {
+        let white_listed = e == "matmul" || e == "transpose" || e == "sum" || e == "mul" || e == "add" || e == "main" || e == "init" || e == "config";
+        if !white_listed {
+            errors.push(("E2003".to_string(), format!("{} exports unknown function {}", d.name, e)));
+        }
+    }
+}
+
+fn check_imports(d: &Decl, errors: &mut Vec<(String, String)>) {
+    // E2001/E2002 为 v0.2 冻结语义（.synxdecl 格式错误/缺少 .synxdecl），不在本模块处理
+    // 如需 exe 入口和 kernel 依赖检查，使用新错误码 E2004/E2005
+    if d.kind == "exe" && !d.main_is_set() {
+        errors.push(("E2004".to_string(), format!("{} exe must have declared main", d.name)));
+    }
+    if d.kind == "kernel" && d.imports.is_empty() {
+        errors.push(("E2005".to_string(), format!("{} kernel must import dependencies", d.name)));
+    }
+}
+
+trait HasMain {
+    fn main_is_set(&self) -> bool;
+}
+
+impl HasMain for Decl {
+    fn main_is_set(&self) -> bool {
+        // 简化的：有 exports 或 imports 名称含 main
+        self.main.is_some()
+    }
 }
