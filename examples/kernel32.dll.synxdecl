@@ -1,16 +1,15 @@
 {
-  "schema_version": "0.3",
-  "name": "kernel32.dll",
-  "kind": "dll",
-  "abi": "cdecl",
-  "arch": "x64",
-  "exports": [],
-  "imports": [],
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "schema_version": 0.3,
+  "name": "kernel32",
+  "kind": "external_dll",
+  "version": "0.3.0",
+  "sha256": "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3",
   "permissions": [
-    "external_exec"
+    ["external_dll", "external_exec"]
   ],
-  "display_name": "Windows API basic library",
-  "reason": "system base API dependency",
-  "guarantee": "only system internal calls"
+  "devices": [
+    ["@cpu"]
+  ],
+  "main": "",
+  "words": []
 }
